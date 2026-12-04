@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bubble Sheet Grader</title>
+<style>
+:root{--bg:#f7f6f2;--fg:#1f1f1c;--mut:#6b6a63;--card:#fff;--bd:#dedcd3;--ac:#2f6f5e;--ok:#2e7d32;--bad:#c62828;--warn:#b26a00;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#171715;--fg:#ecebe5;--mut:#9a988f;--card:#222220;--bd:#3a3935;--ac:#6fc3ad;--ok:#7bd17f;--bad:#ff7b72;--warn:#e0a040;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#171715;--fg:#ecebe5;--mut:#9a988f;--card:#222220;--bd:#3a3935;--ac:#6fc3ad;--ok:#7bd17f;--bad:#ff7b72;--warn:#e0a040;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header,main{max-width:760px;margin:0 auto;padding:12px 16px}
+h1{font-size:20px;margin:4px 0 10px}
+nav{display:flex;gap:6px}
+button,.btn{font:inherit;border:1px solid var(--bd);background:var(--card);color:var(--fg);padding:9px 14px;border-radius:10px;cursor:pointer;display:inline-block}
+nav button{flex:1}
+button.on,.pri{background:var(--ac);color:#fff;border-color:var(--ac)}
+textarea,input[type=text]{width:100%;font:inherit;padding:10px;border:1px solid var(--bd);border-radius:10px;background:var(--card);color:var(--fg)}
+textarea{font-family:ui-monospace,monospace;letter-spacing:2px}
+.mut{color:var(--mut);font-size:14px}
+select{font:inherit;padding:8px;border:1px solid var(--bd);border-radius:10px;background:var(--card);color:var(--fg)}
+.sc{overflow-x:auto;border:1px solid var(--bd);border-radius:10px;background:var(--card);margin:10px 0}
+table{border-collapse:collapse;width:100%;font-size:14px;text-align:center}
+th,td{padding:6px 8px;border-bottom:1px solid var(--bd)}
+td.k{font-weight:700;color:var(--ok)}
+.ok{color:var(--ok);font-weight:700}.bad{color:var(--bad);font-weight:700}.warn{color:var(--warn);font-weight:700}
+canvas{width:100%;height:auto;border-radius:10px;margin-top:10px}
+.row{display:flex;gap:8px;align-items:center;margin:10px 0;flex-wrap:wrap}
+.row input{flex:1;min-width:140px}
+.chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:6px;margin:6px 0}.chip{border-radius:8px;padding:5px 8px;font-size:13px;border:1px solid var(--bd)}.chip.g{color:var(--ok)}.chip.r{color:var(--bad);border-color:var(--bad)}.det{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:8px 12px;margin:6px 0 10px}.li[data-open]{cursor:pointer}
+.li{display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--bd)}
+@media print{header,.noprint{display:none!important}body{background:#fff}}
+</style></head><body>
+<header><h1>Bubble Sheet Grader</h1><nav id="nav"></nav>
+<div class="row" style="margin:8px 0 0"><select id="tsel" aria-label="Test"></select><input id="tname" type="text" aria-label="Test name"><button id="tnew">+ New</button><button id="tdel">Delete</button></div><p id="warn" class="mut" style="color:var(--bad);margin:4px 0 0"></p></header>
+<main>
+<section id="setup">
+<p><b>1.</b> Pick how many choices each question has, then enter the answer key: one letter per question (A, B, C…), up to 50 questions.</p>
+<div class="row"><label for="opts">Choices per question</label><select id="opts"><option>2</option><option>3</option><option>4</option><option>5</option></select></div>
+<textarea id="key" rows="3" placeholder="BADCCABDEA…"></textarea>
+<p class="mut" id="keyinfo"></p>
+<p><b>2.</b> Optional: paste your class list, one name per line. Each scan is then labelled with the next name on the list, so scan the sheets in list order.</p>
+<textarea id="roster" rows="5" placeholder="One name per line" style="letter-spacing:0;font-family:inherit"></textarea><datalist id="rost"></datalist>
+<p class="mut">Next: print the sheet (Sheet tab), have students fill it in with a dark pencil or pen, then scan each one in the Scan tab. Keep the whole page in view with all four black corner squares visible, held upright, in even light.</p>
+</section>
+<section id="sheet" hidden>
+<div class="noprint row"><button class="pri" onclick="window.print()">Print sheet</button><span class="mut">If printing is blocked here, open the page in your browser or screenshot the sheet.</span></div>
+<div id="sheetWrap"></div>
+</section>
+<section id="scan" hidden>
+<div class="row" style="margin-top:0"><label class="btn pri">Take photo<input id="file" type="file" accept="image/*" capture="environment" hidden></label><label class="btn">Choose photos or a PDF<input id="files" type="file" accept="image/*,application/pdf,.pdf" multiple hidden></label></div>
+<label style="display:block;margin:6px 0"><input type="checkbox" id="auto"> Save automatically (stops only if a sheet can’t be read)</label>
+<p class="mut">Fastest: snap every sheet with your normal camera app, then tap “Choose photos or a PDF” and select them all. Or scan the whole stack to one PDF and choose that. Sheets are graded one after another, in order, and must be upright.</p>
+<p id="msg" class="mut"></p><button id="skip" hidden>Skip</button>
+<canvas id="nm" width="636" height="90" hidden style="max-width:420px;background:#fff;display:block"></canvas>
+<div id="saveRow" hidden class="row"><input id="name" type="text" list="rost" placeholder="Name (optional)"><b id="sc"></b><button class="pri" id="save">Save</button></div>
+<canvas id="cv" width="10" height="10" hidden></canvas>
+<p class="mut">Green ring = correct answer. Green fill = marked correctly. Red fill = marked wrong. Check it matches the paper before saving.</p>
+</section>
+<section id="results" hidden><div id="rbody"></div></section>
+</main>
+<script>
+const $=id=>document.getElementById(id),L='ABCDE';
+const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const newTest=n=>({n,key:'',res:[],opts:5,ro:[]});
+let ALL={tests:[],cur:0},S,pend=null,armed=false;
+try{const d=JSON.parse(localStorage.getItem('bsg1')||'{}');
+ if(d.tests&&d.tests.length)ALL=d;else if(d.key!==undefined||d.res)ALL.tests=[Object.assign(newTest('Test 1'),d)]}catch(e){}
+if(!ALL.tests.length)ALL.tests.push(newTest('Test 1'));
+ALL.cur=Math.min(+ALL.cur||0,ALL.tests.length-1);S=ALL.tests[ALL.cur];
+const persist=()=>{try{localStorage.setItem('bsg1',JSON.stringify(ALL));$('warn').textContent=''}catch(e){$('warn').textContent='Storage is full, so your latest changes were not saved. Delete old results or tests.'}};
+const tabs=['setup','sheet','scan','results'],tn=['Setup','Sheet','Scan','Results'];
+$('nav').innerHTML=tabs.map((t,i)=>`<button data-t="${t}">${tn[i]}</button>`).join('');
+function show(t){tabs.forEach(x=>$(x).hidden=x!==t);[...$('nav').children].forEach(b=>b.classList.toggle('on',b.dataset.t===t));if(t==='results')renderRes();if(t==='sheet')renderSheet()}
+$('nav').onclick=e=>{if(e.target.dataset.t)show(e.target.dataset.t)};
+$('key').value=S.key;$('opts').value=S.opts;
+const okL=()=>[...L].slice(0,S.opts);
+const clean=s=>s.toUpperCase().split('').filter(c=>okL().includes(c)).join('').slice(0,50);
+function keyInfo(){$('keyinfo').textContent=S.key?`${S.key.length} questions, choices ${okL().join(', ')}. Saved students are re-graded if you change the key.`:'No key yet.'}
+$('key').oninput=e=>{S.key=clean(e.target.value);persist();keyInfo()};
+$('opts').onchange=e=>{S.opts=+e.target.value;S.key=clean(S.key);$('key').value=S.key;persist();keyInfo()};
+keyInfo();
+function rosterSet(){$('rost').innerHTML=S.ro.map(n=>`<option value="${esc(n)}">`).join('')}
+$('roster').value=S.ro.join('\n');rosterSet();
+$('roster').oninput=e=>{S.ro=e.target.value.split('\n').map(x=>x.trim()).filter(Boolean);persist();rosterSet()};
+const nextName=()=>S.ro.find(n=>!S.res.some(r=>r.n===n))||'';
+// sheet geometry (600x800 units); corner square centers are the anchors
+const pos=q=>[q<25?80:330,130+(q%25)*24],bc=(q,c)=>{const[x,y]=pos(q);return[x+30+c*32,y]};
+function renderSheet(){
+ const N=S.key.length||50;
+ let s='<svg viewBox="0 0 600 800" xmlns="http://www.w3.org/2000/svg" style="background:#fff;width:100%;max-width:560px;display:block;margin:auto;font-family:Arial,sans-serif;border:1px solid #ccc">';
+ [[30,30],[540,30],[30,740],[540,740]].forEach(([x,y])=>s+=`<rect x="${x}" y="${y}" width="30" height="30" fill="#000"/>`);
+ s+=`<text x="300" y="50" font-size="15" font-weight="bold" text-anchor="middle" fill="#000">${esc(S.n)}</text>`;s+='<rect x="80" y="60" width="310" height="40" fill="none" stroke="#000" stroke-width="2"/><text x="80" y="108" font-size="8" fill="#000">PRINT YOUR NAME INSIDE THE BOX</text><text x="405" y="92" font-size="14" fill="#000">Date: ________</text>';
+ for(let col=0;col<(N>25?2:1);col++)for(let c=0;c<S.opts;c++){const[x]=pos(col*25);s+=`<text x="${x+30+c*32}" y="118" font-size="11" text-anchor="middle" fill="#000">${L[c]}</text>`}
+ for(let q=0;q<N;q++){const[x,y]=pos(q);s+=`<text x="${x+14}" y="${y+4}" font-size="11" text-anchor="end" fill="#000">${q+1}</text>`;
+  for(let c=0;c<S.opts;c++){const[cx,cy]=bc(q,c);s+=`<circle cx="${cx}" cy="${cy}" r="8" fill="none" stroke="#000" stroke-width="1"/>`}}
+ $('sheetWrap').innerHTML=s+'</svg>';
+}
+// image helpers
+function homog(s,d){const A=[];for(let i=0;i<4;i++){const[x,y]=s[i],[u,v]=d[i];A.push([x,y,1,0,0,0,-u*x,-u*y,u],[0,0,0,x,y,1,-v*x,-v*y,v])}
+ for(let i=0;i<8;i++){let m=i;for(let r=i+1;r<8;r++)if(Math.abs(A[r][i])>Math.abs(A[m][i]))m=r;[A[i],A[m]]=[A[m],A[i]];
+  for(let r=0;r<8;r++){if(r===i)continue;const f=A[r][i]/A[i][i];for(let c=i;c<9;c++)A[r][c]-=f*A[i][c]}}
+ return A.map((r,i)=>r[8]/r[i])}
+const mp=(h,x,y)=>{const w=h[6]*x+h[7]*y+1;return[(h[0]*x+h[1]*y+h[2])/w,(h[3]*x+h[4]*y+h[5])/w]};
+const loadImg=f=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>no(Error('Could not read that image.'));i.src=URL.createObjectURL(f)});
+const msg=(t,bad)=>{$('msg').textContent=t;$('msg').style.color=bad?'var(--bad)':''};
+const PU='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';let pdfP=null;
+const loadPdf=()=>pdfP||(pdfP=new Promise((ok,no)=>{const sc=document.createElement('script');sc.src=PU+'pdf.min.js';sc.onload=()=>{pdfjsLib.GlobalWorkerOptions.workerSrc=PU+'pdf.worker.min.js';ok(pdfjsLib)};sc.onerror=()=>{pdfP=null;no(Error('the PDF reader could not load, so check your internet connection'))};document.head.appendChild(sc)}));
+async function pdfPage(doc,i,name){const pg=await doc.getPage(i),v0=pg.getViewport({scale:1}),vp=pg.getViewport({scale:1400/Math.max(v0.width,v0.height)}),c=document.createElement('canvas');c.width=Math.round(vp.width);c.height=Math.round(vp.height);
+ await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
+ return new File([await new Promise(r=>c.toBlob(r,'image/jpeg',.92))],name,{type:'image/jpeg'})}
+let queue=[],qTotal=0,skipped=[],curF='',openIdx=-1,delArm=-1,delT=0;
+const onPick=async e=>{const fs=[...e.target.files].sort((a,b)=>a.lastModified-b.lastModified);e.target.value='';if(!fs.length)return;
+ if(!S.key){msg('Enter an answer key in Setup first.',1);return}
+const q=[];
+ try{for(const f of fs){
+  if(f.type==='application/pdf'||/\.pdf$/i.test(f.name)){msg('Opening PDF\u2026');const lib=await loadPdf(),doc=await lib.getDocument({data:await f.arrayBuffer(),isEvalSupported:false}).promise;
+   for(let i=1;i<=doc.numPages;i++)q.push({name:`${f.name} page ${i}`,lazy:()=>pdfPage(doc,i,`${f.name} page ${i}`)})}
+  else q.push(f)}}
+ catch(err){msg('Could not read that PDF: '+((err&&err.message)||'unknown error')+'. Try saving the pages as photos instead.',1);return}
+ queue=q;qTotal=q.length;skipped=[];await nextSheet()};
+$('file').onchange=onPick;$('files').onchange=onPick;
+$('auto').checked=!!ALL.auto;$('auto').onchange=e=>{ALL.auto=e.target.checked;persist()};
+async function nextSheet(){
+ pend=null;['saveRow','skip','nm'].forEach(x=>$(x).hidden=true);
+ if(!queue.length){if(skipped.length)msg(`Done. Skipped ${skipped.length}: ${skipped.join(', ')}`,1);return}
+ const it=queue.shift(),pos=qTotal-queue.length,tag=qTotal>1?`Sheet ${pos} of ${qTotal}: `:'';curF=it.name||('sheet '+pos);
+ msg(tag+'Reading\u2026');
+ try{await scan(it.lazy?await it.lazy():it)}catch(err){skipped.push(curF);msg(tag+err.message,1);$('skip').textContent=queue.length?'Skip, next sheet':'Dismiss';$('skip').hidden=false;return}
+ if(ALL.auto){commit();await nextSheet();return}
+ $('msg').textContent=tag+$('msg').textContent;
+ $('save').textContent=queue.length?'Save & next':'Save';$('skip').textContent=queue.length?'Discard, next sheet':'Discard';$('skip').hidden=false;
+}
+$('skip').onclick=()=>{if(pend)skipped.push(curF);nextSheet()};
+async function scan(f){
+ const img=await loadImg(f),k=Math.min(1,1200/Math.max(img.naturalWidth,img.naturalHeight));
+ const w=Math.round(img.naturalWidth*k),h=Math.round(img.naturalHeight*k),cv=$('cv');
+ cv.hidden=false;cv.width=w;cv.height=h;
+ const ctx=cv.getContext('2d',{willReadFrequently:true});ctx.drawImage(img,0,0,w,h);
+ const px=ctx.getImageData(0,0,w,h).data,g=new Uint8Array(w*h);
+ for(let i=0;i<g.length;i++)g[i]=.299*px[4*i]+.587*px[4*i+1]+.114*px[4*i+2];
+ const hist=new Array(256).fill(0);g.forEach(v=>hist[v]++);
+ let sum=0;for(let i=0;i<256;i++)sum+=i*hist[i];
+ let wB=0,sB=0,best=0,th=128;
+ for(let i=0;i<256;i++){wB+=hist[i];const wF=g.length-wB;if(!wB)continue;if(!wF)break;sB+=i*hist[i];const mB=sB/wB,mF=(sum-sB)/wF,v=wB*wF*(mB-mF)**2;if(v>best){best=v;th=i}}
+ // find dark square blobs
+ const lab=new Uint8Array(w*h),M=Math.max(w,h),cands=[],st=[];
+ for(let s0=0;s0<g.length;s0++){
+  if(lab[s0]||g[s0]>=th)continue;
+  let a=0,x0=w,x1=0,y0=h,y1=0,sx=0,sy=0;st.length=0;st.push(s0);lab[s0]=1;
+  while(st.length){const p=st.pop(),x=p%w,y=(p/w)|0;a++;sx+=x;sy+=y;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;
+   for(const q of[p-1,p+1,p-w,p+w]){if(q<0||q>=g.length||lab[q]||g[q]>=th)continue;if((q===p-1&&x===0)||(q===p+1&&x===w-1))continue;lab[q]=1;st.push(q)}}
+  const bw=x1-x0+1,bh=y1-y0+1;
+  if(bw>.012*M&&bw<.12*M&&bw/bh>.6&&bw/bh<1.67&&a/(bw*bh)>.85)cands.push([sx/a,sy/a]);
+ }
+ if(cands.length<4)throw Error('Could not find the 4 black corner squares. Fit the whole sheet in view, upright, in even light.');
+ const pick=f=>cands.reduce((a,b)=>f(b)>f(a)?b:a);
+ const C=[pick(p=>-(p[0]+p[1])),pick(p=>p[0]-p[1]),pick(p=>p[1]-p[0]),pick(p=>p[0]+p[1])];
+ if(new Set(C).size<4)throw Error('Corner squares not clear. Try again with the sheet flatter and fully in frame.');
+ const H=homog([[45,45],[555,45],[45,755],[555,755]],C),N=S.key.length,off=[];
+ for(let dx=-5;dx<=5;dx+=2.5)for(let dy=-5;dy<=5;dy+=2.5)if(dx*dx+dy*dy<=25)off.push([dx,dy]);
+ const m=[];
+ for(let q=0;q<N;q++){const row=[];for(let c=0;c<S.opts;c++){const[cx,cy]=bc(q,c);let t=0;
+  for(const[dx,dy]of off){const[u,v]=mp(H,cx+dx,cy+dy);t+=g[Math.min(h-1,Math.max(0,Math.round(v)))*w+Math.min(w-1,Math.max(0,Math.round(u)))]}
+  row.push(t/off.length)}m.push(row)}
+ const all=m.flat().sort((a,b)=>a-b),cut=all[Math.floor(all.length*.9)]*.72;
+ const ans=m.map(r=>{const f=[];r.forEach((v,c)=>{if(v<cut)f.push(c)});return f.length===1?L[f[0]]:f.length?'*':'-'});
+ for(let q=0;q<N;q++)for(let c=0;c<S.opts;c++){
+  const[cx,cy]=bc(q,c),[u,v]=mp(H,cx,cy),[u2,v2]=mp(H,cx+8,cy),r=Math.hypot(u2-u,v2-v),mk=m[q][c]<cut,isK=L[c]===S.key[q];
+  if(mk){ctx.fillStyle=isK?'rgba(46,125,50,.45)':'rgba(198,40,40,.55)';ctx.beginPath();ctx.arc(u,v,r,0,7);ctx.fill()}
+  if(isK){ctx.lineWidth=3;ctx.strokeStyle='#2e7d32';ctx.beginPath();ctx.arc(u,v,r+2,0,7);ctx.stroke()}}
+ pend=ans.join('');
+ const nc=$('nm'),nx=nc.getContext('2d'),oi=nx.createImageData(636,90);
+ for(let j=0;j<90;j++)for(let i=0;i<636;i++){const[u,v]=mp(H,76+i/2,57+j/2),xx=Math.min(w-1,Math.max(0,Math.round(u))),yy=Math.min(h-1,Math.max(0,Math.round(v))),s=4*(yy*w+xx),o=4*(j*636+i);oi.data[o]=px[s];oi.data[o+1]=px[s+1];oi.data[o+2]=px[s+2];oi.data[o+3]=255}
+ nx.putImageData(oi,0,0);nc.hidden=false;
+ const sc=ans.filter((a,i)=>a===S.key[i]).length,bl=ans.filter(a=>a==='-').length,mu=ans.filter(a=>a==='*').length;
+ $('sc').textContent=`${sc}/${N} (${Math.round(100*sc/N)}%)`;
+ $('name').value=nextName();$('saveRow').hidden=false;
+ msg(`Graded against "${S.n}".${bl?' '+bl+' blank.':''}${mu?' '+mu+' with multiple marks (counted wrong).':''}`);
+}
+function commit(){if(!pend)return;const t=document.createElement('canvas');t.width=420;t.height=59;t.getContext('2d').drawImage($('nm'),0,0,420,59);S.res.push({n:$('name').value.trim()||'Student '+(S.res.length+1),a:pend,i:t.toDataURL('image/jpeg',.6)});persist();tUI();pend=null;$('saveRow').hidden=true;$('cv').hidden=true;$('nm').hidden=true;if(!queue.length)msg(`Saved (${S.res.length} so far).${nextName()?' Next up: '+nextName()+'.':''} Scan the next sheet.`)}
+$('save').onclick=async()=>{commit();await nextSheet()};
+// results
+const score=r=>{let s=0;for(let i=0;i<S.key.length;i++)if(r.a[i]===S.key[i])s++;return s};
+function renderRes(){
+ const n=S.res.length,N=S.key.length,el=$('rbody');armed=false;delArm=-1;if(openIdx>=n)openIdx=-1;
+ if(!n){el.innerHTML='<p class="mut">No graded sheets yet.</p>';return}
+ const sc=S.res.map(score),mean=sc.reduce((a,b)=>a+b,0)/n;
+ const ord=S.res.map((r,i)=>[r,sc[i]]).sort((a,b)=>b[1]-a[1]),g=Math.max(1,Math.round(n*.27)),up=ord.slice(0,g),lo=ord.slice(-g);
+ let h=`<p><b>${n}</b> students · mean <b>${mean.toFixed(1)}/${N}</b> (${(100*mean/N).toFixed(0)}%) · high ${Math.max(...sc)} · low ${Math.min(...sc)}</p>`;
+ h+='<div class="sc"><table><tr><th>Q</th><th>Key</th><th>% ✓</th><th>% ✗</th>'+okL().map(c=>`<th>${c}</th>`).join('')+'<th>D</th></tr>';
+ for(let q=0;q<N;q++){
+  const k=S.key[q],cnt={A:0,B:0,C:0,D:0,E:0};let ok=0;
+  S.res.forEach(r=>{const a=r.a[q];if(a in cnt)cnt[a]++;if(a===k)ok++});
+  const p=ok/n,d=up.filter(x=>x[0].a[q]===k).length/g-lo.filter(x=>x[0].a[q]===k).length/g;
+  const cls=n<6?'':d<.2?'bad':d<.4?'warn':'ok';
+  h+=`<tr><td>${q+1}</td><td>${k}</td><td>${(p*100).toFixed(0)}</td><td>${(100-p*100).toFixed(0)}</td>${okL().map(c=>`<td class="${c===k?'k':''}">${(100*cnt[c]/n).toFixed(0)}</td>`).join('')}<td class="${cls}">${n<6?'–':d.toFixed(2)}</td></tr>`;
+ }
+ h+='</table></div><p class="mut">% ✗ includes blank and multiple-mark answers. A–E columns show the percent choosing each option (key in green). D = percent correct in the top 27% of scorers minus the bottom 27%; it needs about 6+ students to mean much. Under 0.20 (red) means the item may be flawed, miskeyed, or too easy or hard to separate students.</p>';
+ const det=r=>{let ok=0,wr=0,bl=0;const ch=[];for(let q=0;q<N;q++){const a=r.a[q]||'-',k=S.key[q];
+  if(a===k){ok++;ch.push(`<span class="chip g">${q+1}. ${a} \u2713</span>`)}
+  else{if(a==='-')bl++;else wr++;ch.push(`<span class="chip r">${q+1}. ${a==='-'?'blank':a==='*'?'multiple':a} \u2717 (key ${k})</span>`)}}
+  return `<div class="det"><b>${ok} right \u00b7 ${wr} wrong \u00b7 ${bl} blank</b> <span class="mut">(multiple marks count as wrong)</span><div class="chips">${ch.join('')}</div></div>`};
+ h+='<h3>Students</h3><p class="mut">Tap a student to see each question: their answer, right or wrong, and the key.</p>'+S.res.map((r,i)=>`<div class="li" data-open="${i}"><div>${i===openIdx?'\u25be':'\u25b8'} ${esc(r.n)}${r.i?`<img src="${r.i}" alt="name strip" style="display:block;width:260px;max-width:100%;background:#fff;border-radius:6px;margin-top:4px">`:''}</div><span>${sc[i]}/${N} (${Math.round(100*sc[i]/N)}%) <button data-del="${i}">\u2715</button></span></div>${i===openIdx?det(r):''}`).join('');
+ h+='<div class="row"><button id="dcsv" class="pri">Download CSV</button><button id="dhtml">Download report with name pictures</button></div><p id="dlmsg" class="mut"></p><div class="row"><button id="cp">Copy scores</button><button id="clr">Clear all</button></div>';
+ el.innerHTML=h;
+}
+$('rbody').onclick=async e=>{const t=e.target;
+ if(t.dataset.del!==undefined){const i=+t.dataset.del;
+  if(delArm!==i){delArm=i;t.textContent='Delete?';t.style.color='var(--bad)';clearTimeout(delT);delT=setTimeout(renderRes,3000);return}
+  clearTimeout(delT);delArm=-1;S.res.splice(i,1);openIdx=-1;persist();tUI();renderRes()}
+ else if(t.id==='cp'){const tx=S.res.map(r=>`${r.n}\t${score(r)}\t${S.key.length}`).join('\n');try{await navigator.clipboard.writeText(tx);t.textContent='Copied'}catch(er){t.textContent='Copy blocked here'}}
+ else if(t.id==='dcsv'||t.id==='dhtml'){
+  const m=$('dlmsg'),isC=t.id==='dcsv',nm=S.n.replace(/[^\w\- ]+/g,'').trim()||'test';
+  try{const fn=nm+(isC?'.csv':'-report.html'),dt=isC?'\ufeff'+mkCSV():mkHTML(),a=document.createElement('a');
+   a.href=URL.createObjectURL(new Blob([dt],{type:isC?'text/csv;charset=utf-8':'text/html;charset=utf-8'}));a.download=fn;document.body.appendChild(a);a.click();a.remove();m.textContent='Downloaded.'}
+  catch(er){m.textContent='Could not save the file here.'}}
+ else if(t.id==='clr'){if(!armed){armed=true;t.textContent='Tap again to confirm'}else{S.res=[];openIdx=-1;persist();tUI();renderRes()}}
+ else{const row=t.closest('[data-open]');if(row){const i=+row.dataset.open;openIdx=openIdx===i?-1:i;renderRes()}}};
+// export
+let DL=null;
+function calc(){const n=S.res.length,N=S.key.length,sc=S.res.map(score),ord=S.res.map((r,i)=>[r,sc[i]]).sort((a,b)=>b[1]-a[1]),g=Math.max(1,Math.round(n*.27)),up=ord.slice(0,g),lo=ord.slice(-g),O=okL(),rows=[];
+ for(let q=0;q<N;q++){const k=S.key[q],cnt={};O.forEach(c=>cnt[c]=0);let ok=0;S.res.forEach(r=>{const a=r.a[q];if(a in cnt)cnt[a]++;if(a===k)ok++});
+  const d=up.filter(x=>x[0].a[q]===k).length/g-lo.filter(x=>x[0].a[q]===k).length/g;
+  rows.push({q:q+1,k,p:100*ok/n,cnt:O.map(c=>100*cnt[c]/n),d:n>=6?d:null})}
+ return{n,N,sc,rows,O}}
+const csv=a=>a.map(r=>r.map(v=>{v=String(v==null?'':v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(',')).join('\r\n');
+const safe=n=>/^[=+\-@]/.test(n)?"'"+n:n;
+function mkCSV(){const c=calc(),N=c.N,qs=Array.from({length:N},(_,i)=>'Q'+(i+1)),
+ rows=[['Test',safe(S.n)],['Answers','- = blank, * = multiple marks'],[],['Student','Score','Total','Percent',...qs],['KEY','','','',...S.key.split('')]];
+ S.res.forEach((r,i)=>rows.push([safe(r.n),c.sc[i],N,Math.round(100*c.sc[i]/N),...qs.map((_,q)=>r.a[q]||'')]));
+ rows.push([],['Question','Key','% correct','% incorrect',...c.O.map(x=>'% chose '+x),'Discrimination (D)']);
+ c.rows.forEach(r=>rows.push([r.q,r.k,r.p.toFixed(0),(100-r.p).toFixed(0),...r.cnt.map(v=>v.toFixed(0)),r.d==null?'':r.d.toFixed(2)]));
+ return csv(rows)}
+function mkHTML(){const c=calc(),N=c.N;
+ let h=`<!doctype html><meta charset="utf-8"><title>${esc(S.n)}</title><style>body{font:14px system-ui,sans-serif;margin:20px;color:#111}table{border-collapse:collapse;margin:12px 0}td,th{border:1px solid #bbb;padding:4px 8px;text-align:center}img{width:240px;display:block}</style><h1>${esc(S.n)}</h1><p>${c.n} students. Key: ${esc(S.key)}</p><table><tr><th>Student</th><th>Name on sheet</th><th>Score</th><th>%</th></tr>`;
+ S.res.forEach((r,i)=>h+=`<tr><td>${esc(r.n)}</td><td>${r.i?`<img src="${r.i}">`:''}</td><td>${c.sc[i]}/${N}</td><td>${Math.round(100*c.sc[i]/N)}</td></tr>`);
+ h+='</table><h2>Question statistics</h2><table><tr><th>Q</th><th>Key</th><th>% correct</th><th>% incorrect</th>'+c.O.map(x=>`<th>${x}</th>`).join('')+'<th>D</th></tr>';
+ c.rows.forEach(r=>h+=`<tr><td>${r.q}</td><td>${r.k}</td><td>${r.p.toFixed(0)}</td><td>${(100-r.p).toFixed(0)}</td>${r.cnt.map(v=>`<td>${v.toFixed(0)}</td>`).join('')}<td>${r.d==null?'–':r.d.toFixed(2)}</td></tr>`);
+ return h+'</table>'}
+// multiple tests
+function tUI(){$('tsel').innerHTML=ALL.tests.map((t,i)=>`<option value="${i}">${esc(t.n)} (${t.res.length})</option>`).join('');$('tsel').value=ALL.cur;$('tname').value=S.n}
+function sw(i){ALL.cur=i;S=ALL.tests[i];pend=null;queue=[];openIdx=-1;['saveRow','cv','nm'].forEach(x=>$(x).hidden=true);msg('');
+ $('key').value=S.key;$('opts').value=S.opts;$('roster').value=S.ro.join('\n');rosterSet();keyInfo();persist();tUI();show(tabs.find(x=>!$(x).hidden))}
+$('tsel').onchange=e=>sw(+e.target.value);
+$('tname').oninput=e=>{S.n=e.target.value;persist();const o=$('tsel').selectedOptions[0];if(o)o.textContent=`${S.n} (${S.res.length})`};
+$('tnew').onclick=()=>{ALL.tests.push(newTest('Test '+(ALL.tests.length+1)));sw(ALL.tests.length-1);show('setup')};
+let dArm=false;
+$('tdel').onclick=e=>{const b=e.target,reset=t=>setTimeout(()=>{dArm=false;b.textContent='Delete'},t);
+ if(ALL.tests.length<2){b.textContent='Keep 1 test';reset(1500);return}
+ if(!dArm){dArm=true;b.textContent='Tap again';reset(2500);return}
+ dArm=false;b.textContent='Delete';ALL.tests.splice(ALL.cur,1);sw(Math.max(0,ALL.cur-1))};
+tUI();
+show('setup');
+</script></body></html>
